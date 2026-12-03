@@ -8,6 +8,10 @@ terraform {
   }
 
   required_version = ">= 1.1.0"
+
+  # State holds secrets (e.g. site_credential); keep it in remote storage, never in git.
+  # Configure with: terraform init -backend-config=backend.hcl (see backend.hcl.example)
+  backend "azurerm" {}
 }
 
 variable "appName" {
