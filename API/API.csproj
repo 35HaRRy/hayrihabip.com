@@ -11,6 +11,8 @@
     <PackageReference Include="Microsoft.ApplicationInsights.NLogTarget" Version="2.22.0" />
     <PackageReference Include="MongoDB.Driver" Version="2.22.0" />
     <PackageReference Include="morelinq" Version="4.0.0" />
+    <!-- Pins MongoDB.Driver's transitive Snappier 1.0.0 (GHSA-pggp-6c3x-2xmx). -->
+    <PackageReference Include="Snappier" Version="1.3.3" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="NLog.Extensions.Logging" Version="1.7.0" />
     <PackageReference Include="NLog.Web.AspNetCore" Version="4.10.0" />
