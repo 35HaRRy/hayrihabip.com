@@ -5,7 +5,7 @@ namespace BLL
     public static class YoutubeVideoId
     {
         private static readonly Regex _pattern = new(
-            "^[A-Za-z0-9_-]{11}$",
+            @"\A[A-Za-z0-9_-]{11}\z",
             RegexOptions.CultureInvariant
         );
 

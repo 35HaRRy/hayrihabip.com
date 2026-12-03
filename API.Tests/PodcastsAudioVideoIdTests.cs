@@ -23,6 +23,8 @@ namespace API.Tests
             "dQw4w9WgXcQQ",
             "dQw4w9WgXc",
             "dQw4w9WgXc%",
+            "dQw4w9WgXcQ\n",
+            "dQw4w9WgXcQ\r\n",
         };
 
         [Theory]
