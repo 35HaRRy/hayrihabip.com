@@ -84,11 +84,18 @@ def group_bookmark_records(records: list[BookmarkRecord]) -> list[list[BookmarkR
     valid_groups = chunk_bookmark_records(records)
     potcasted_groups: list[list[BookmarkRecord]] = []
     for group in valid_groups:
+        marked_records: list[BookmarkRecord] = []
         try:
             for record in group:
                 append_podcasted_status(record)
+                marked_records.append(record)
             potcasted_groups.append(group)
         except Exception:
+            for record in marked_records:
+                try:
+                    restore_status(record)
+                except Exception:
+                    continue
             continue
 
     del valid_groups
@@ -177,7 +184,7 @@ def query_podcasted_bookmarks_page(
         },
         "sorts": [
             {
-                "property": "ID",
+                "timestamp": "last_edited_time",
                 "direction": "descending",
             },
         ],
@@ -348,8 +355,15 @@ def extract_bookmark_record(page: dict[str, Any]) -> BookmarkRecord | None:
 
 
 def append_podcasted_status(record: BookmarkRecord) -> None:
+    update_status(record, build_status_update_payload(record))
+
+
+def restore_status(record: BookmarkRecord) -> None:
+    update_status(record, build_status_restore_payload(record))
+
+
+def update_status(record: BookmarkRecord, status_payload: dict[str, Any] | None) -> None:
     notion_token = auth.get_notion_credentials()
-    status_payload = build_status_update_payload(record)
 
     if status_payload is None:
         raise HTTPException(
@@ -411,6 +425,20 @@ def build_status_update_payload(record: BookmarkRecord) -> dict[str, Any] | None
     if record.status_type == "select":
         return {
             "select": {"name": "Podcasted"},
+        }
+
+    return None
+
+
+def build_status_restore_payload(record: BookmarkRecord) -> dict[str, Any] | None:
+    if record.status_type == "multi_select":
+        return {
+            "multi_select": [{"name": name} for name in record.status_values],
+        }
+
+    if record.status_type == "select":
+        return {
+            "select": {"name": record.status_values[0]} if record.status_values else None,
         }
 
     return None
