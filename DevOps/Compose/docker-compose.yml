@@ -10,6 +10,7 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__ConnectionString: ${ConnectionStrings__ConnectionString:- in .env}
       BaseUrl: http://localhost:8080
+      YoutubeAPI__Key: ${YoutubeAPI__Key:-}
     depends_on:
       mongodb:
         condition: service_healthy

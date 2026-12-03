@@ -18,7 +18,7 @@ It contains three separate parts: the React website, a .NET API, and Python util
 - See [WebSite setup, debug and Vercel deployment](WebSite/README.md).
 
 ### API
-- .NET 8 SDK
+- .NET 10 SDK
 - `MongoDB.Driver`
 - `NLog` and `NLog.Web.AspNetCore`
 - `YoutubeExplode`
@@ -36,27 +36,30 @@ It contains three separate parts: the React website, a .NET API, and Python util
 1. Install the dependencies for the part you want to work on.
 2. Restore frontend packages with `cd WebSite && npm ci`; copy `.env.example` to `.env`.
 3. Restore the API with `dotnet restore API/API.csproj`.
-4. Install Python dependencies with `cd AI && poetry install`.
+4. Install Python dependencies with `poetry install` (`pyproject.toml` is at the repository root).
 5. Configure environment-specific settings in the relevant `.env` or `appsettings` files.
+   The API reads the YouTube Data API key from `YoutubeAPI__Key` (e.g. an environment variable); it is not stored in `appsettings.json`.
 
 ## Run
 - Website: `cd WebSite && npm run dev:ssr`
 - Website API target: `API_URL` in `WebSite/.env`; defaults to `http://localhost:5050` (VS Code API debug), or `http://localhost:8080` for Compose.
 - API: `dotnet run --project API/API.csproj`
-- AI services: `cd AI && uvicorn master:app --reload`
+- AI services: `cd AI && poetry run uvicorn main:app --reload`
 
 ### API and MongoDB with Docker Compose
-Requires Docker with Compose and Linux containers. From the repository root:
+Requires Docker with Compose and Linux containers. Copy
+`DevOps/Compose/.env.example` to `DevOps/Compose/.env` and fill in local MongoDB
+credentials (and `YoutubeAPI__Key` for podcast endpoints). From the repository root:
 
 ```sh
 docker compose -f DevOps/Compose/docker-compose.yml up --build -d
 ```
 
-The API is available at `http://localhost:8080`. MongoDB is accessible only on
-the Compose network, and the API waits for its healthcheck before starting.
+The API is available at `http://localhost:8080`. MongoDB is published only on
+`127.0.0.1:27017`, and the API waits for its healthcheck before starting.
 MongoDB's `/data/db` is bind-mounted to the repository's `db-data/` directory;
 data survives container recreation. This configuration is for local development,
-not production: MongoDB authentication is disabled and the API binds to localhost.
+not production: MongoDB uses the root credentials from `.env` and both services bind to localhost.
 
 Stop the services without deleting database files:
 
@@ -64,12 +67,10 @@ Stop the services without deleting database files:
 docker compose -f DevOps/Compose/docker-compose.yml down
 ```
 
-Validate the Compose configuration and check environment-variable precedence
-(the configuration check requires the .NET 8 SDK and runtime):
+Validate the Compose configuration:
 
 ```sh
 docker compose -f DevOps/Compose/docker-compose.yml config --quiet
-dotnet run --project DevOps/Compose/tests/ConfigurationCheck.csproj -- API
 ```
 
 ## Notes
