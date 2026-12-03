@@ -45,6 +45,10 @@ It contains three separate parts: the React website, a .NET API, and Python util
 - Website API target: `API_URL` in `WebSite/.env`; defaults to `http://localhost:5050` (VS Code API debug), or `http://localhost:8080` for Compose.
 - API: `dotnet run --project API/API.csproj`
 - AI services: `cd AI && poetry run uvicorn main:app --reload`
+  - `GET /bookmarks/rss` is read-only and lists the latest bookmarks already marked `Podcasted` in Notion.
+  - `POST /bookmarks/rss/publish` marks the next pending groups of 5 bookmarks as `Podcasted`. It requires
+    `Authorization: Bearer $BOOKMARKS_PUBLISH_TOKEN` and is disabled (503) when `BOOKMARKS_PUBLISH_TOKEN` is unset.
+    Run it from a scheduled job to add new episodes to the feed.
 
 ### API and MongoDB with Docker Compose
 Requires Docker with Compose and Linux containers. Copy
