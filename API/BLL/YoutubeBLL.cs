@@ -124,9 +124,11 @@ namespace BLL
 
         public async Task<YoutubeDownloadResult> GetAudioAsyncByDL(string videoId)
         {
-            if (string.IsNullOrWhiteSpace(videoId))
+            // yt-dlp arguments are built as a single command-line string, so only
+            // strict YouTube ids may reach the URL and output path.
+            if (!YoutubeVideoId.IsValid(videoId))
             {
-                throw new ArgumentException("Video id cannot be empty.", nameof(videoId));
+                throw new ArgumentException("Invalid YouTube video id.", nameof(videoId));
             }
 
             var videoUrl = string.Format(_videoUrlFormat, videoId);
