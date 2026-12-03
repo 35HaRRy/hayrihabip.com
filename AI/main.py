@@ -1,8 +1,8 @@
 from dotenv import load_dotenv
-from fastapi import FastAPI, Query, Request, Response
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
-from tools.helpers import validate_responses
+from tools.helpers import authorization, validate_responses
 from services.rss import feed
 from services.notion import bookmark
 from services import tts
@@ -46,8 +46,8 @@ async def read_selected_bookmarks_content(ids: str = Query(...)):
 async def bookmarks_rss(request: Request):
     channel_link = str(request.base_url).rstrip("/")
 
-    records = bookmark.read_bookmark_records(limit=15)
-    podcasted_groups = bookmark.group_bookmark_records(records)
+    records = bookmark.read_podcasted_bookmark_records(limit=15)
+    podcasted_groups = bookmark.chunk_bookmark_records(records)
 
     feed_options = feed.get_feed(podcasted_groups, channel_link)
 
@@ -58,3 +58,19 @@ async def bookmarks_rss(request: Request):
         items=feed_options.items,
     )
     return Response(content=xml_content, media_type="application/rss+xml")
+
+
+@app.post(
+    "/bookmarks/rss/publish",
+    dependencies=[Depends(authorization.require_publish_token)],
+)
+async def publish_bookmarks_rss():
+    records = bookmark.read_bookmark_records(limit=15)
+    podcasted_groups = bookmark.group_bookmark_records(records)
+
+    return {
+        "published": [
+            [record.id for record in group]
+            for group in podcasted_groups
+        ],
+    }

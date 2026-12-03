@@ -55,13 +55,33 @@ def read_bookmarks_by_ids(ids: str) -> list[BookmarkRecord]:
     return records
 
 
-def group_bookmark_records(records: list[BookmarkRecord]) -> list[list[BookmarkRecord]]:
+def read_podcasted_bookmark_records(limit: int = 15) -> list[BookmarkRecord]:
+    notion_token = auth.get_notion_credentials()
+    response = query_podcasted_bookmarks_page(
+        notion_token=notion_token,
+        page_size=limit,
+    )
+    records: list[BookmarkRecord] = []
+
+    for page in response.get("results", []):
+        record = extract_bookmark_record(page)
+        if record:
+            records.append(record)
+
+    return records[:limit]
+
+
+def chunk_bookmark_records(records: list[BookmarkRecord]) -> list[list[BookmarkRecord]]:
     groups = [
         records[index:index + 5]
         for index in range(0, min(len(records), 15), 5)
     ]
 
-    valid_groups = [group for group in groups if len(group) >= 5]
+    return [group for group in groups if len(group) >= 5]
+
+
+def group_bookmark_records(records: list[BookmarkRecord]) -> list[list[BookmarkRecord]]:
+    valid_groups = chunk_bookmark_records(records)
     potcasted_groups: list[list[BookmarkRecord]] = []
     for group in valid_groups:
         try:
@@ -71,7 +91,6 @@ def group_bookmark_records(records: list[BookmarkRecord]) -> list[list[BookmarkR
         except Exception:
             continue
 
-    del groups
     del valid_groups
 
     return potcasted_groups
@@ -115,6 +134,54 @@ def query_bookmarks_page(
 
     if start_cursor:
         payload["start_cursor"] = start_cursor
+
+    req = request.Request(
+        url=f"https://api.notion.com/v1/data_sources/{data_source_id}/query",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {notion_token}",
+            "Content-Type": "application/json",
+            "Notion-Version": constants.NOTION_API_VERSION,
+        },
+    )
+
+    try:
+        with request.urlopen(req, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except error.HTTPError as exc:
+        details = exc.read().decode("utf-8", errors="replace")
+        raise HTTPException(
+            status_code=exc.code,
+            detail=f"Notion API request failed: {details}",
+        ) from exc
+    except error.URLError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Unable to reach Notion API: {exc.reason}",
+        ) from exc
+
+
+def query_podcasted_bookmarks_page(
+    notion_token: str,
+    page_size: int = 15,
+) -> dict[str, Any]:
+    data_source_id = constants.DEFAULT_BOOKMARKS_DATA_SOURCE_ID
+    payload: dict[str, Any] = {
+        "page_size": page_size,
+        "filter": {
+            "property": "Status",
+            "select": {
+                "equals": "Podcasted",
+            },
+        },
+        "sorts": [
+            {
+                "property": "ID",
+                "direction": "descending",
+            },
+        ],
+    }
 
     req = request.Request(
         url=f"https://api.notion.com/v1/data_sources/{data_source_id}/query",
