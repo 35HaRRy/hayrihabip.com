@@ -102,3 +102,41 @@ test('a hanging upstream is cut off by the configured timeout', async (t) => {
   t.after(() => { if (previous === undefined) delete process.env.API_URL; else process.env.API_URL = previous; server.closeAllConnections(); server.close(); });
   await assert.rejects(fetchApi('/BlogPosts', {}, 50), status(504));
 });
+
+test('scheme-prefixed and encoded paths never leave the configured API origin', async (t) => {
+  const previous = process.env.API_URL;
+  t.after(() => { if (previous === undefined) delete process.env.API_URL; else process.env.API_URL = previous; });
+  const attacks = ['/https:evil.com/x', '/http:evil.com/x', '/HTTPS:evil.com', '/file:etc/passwd',
+    '/http:169.254.169.254/metadata', '/BlogPosts/https:evil.com', '/https%3Aevil.com/x'];
+  for (const base of ['http://127.0.0.1:9/', 'https://127.0.0.1:9/v1']) {
+    process.env.API_URL = base;
+    for (const path of attacks) {
+      await assert.rejects(fetchApi(path), status(502), `${base} ${path}`);
+      const response = await forwardApi(new Request(`http://site/api${path}`, { headers: { Metadata: 'true' } }));
+      assert.equal(response.status, 502, `${base} ${path}`);
+      assert.equal(await response.text(), 'Geçersiz API yolu.');
+    }
+  }
+});
+
+test('proxy keeps API_URL base path and site credentials out of upstream requests', async (t) => {
+  let seen: Record<string, unknown> = {};
+  let seenUrl = '';
+  const server = createServer((req, res) => { seen = req.headers; seenUrl = req.url!; res.end('ok'); }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const previous = process.env.API_URL;
+  const port = (server.address() as { port: number }).port;
+  t.after(() => { if (previous === undefined) delete process.env.API_URL; else process.env.API_URL = previous; server.closeAllConnections(); server.close(); });
+  for (const base of [`http://127.0.0.1:${port}?`, `http://127.0.0.1:${port}/v1#`]) {
+    process.env.API_URL = base;
+    await (await fetchApi('/BlogPosts?x=1')).text();
+    assert.equal(seenUrl, base.includes('/v1') ? '/v1/BlogPosts?x=1' : '/BlogPosts?x=1');
+  }
+  process.env.API_URL = `http://127.0.0.1:${port}/v1`;
+  const response = await forwardApi(new Request('http://site/api/BlogPosts?url=https://evil.test', {
+    headers: { cookie: 'session=1', authorization: 'Bearer x', 'x-custom': 'kept' } }));
+  assert.equal(await response.text(), 'ok');
+  assert.equal(seen.cookie, undefined);
+  assert.equal(seen.authorization, undefined);
+  assert.equal(seen['x-custom'], 'kept');
+});
