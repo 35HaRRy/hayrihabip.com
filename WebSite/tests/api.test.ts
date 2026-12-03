@@ -119,13 +119,20 @@ test('scheme-prefixed and encoded paths never leave the configured API origin', 
   }
 });
 
-test('proxy keeps site credentials out of upstream requests', async (t) => {
+test('proxy keeps API_URL base path and site credentials out of upstream requests', async (t) => {
   let seen: Record<string, unknown> = {};
-  const server = createServer((req, res) => { seen = req.headers; res.end('ok'); }).listen(0, '127.0.0.1');
+  let seenUrl = '';
+  const server = createServer((req, res) => { seen = req.headers; seenUrl = req.url!; res.end('ok'); }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const previous = process.env.API_URL;
-  process.env.API_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
+  const port = (server.address() as { port: number }).port;
   t.after(() => { if (previous === undefined) delete process.env.API_URL; else process.env.API_URL = previous; server.closeAllConnections(); server.close(); });
+  for (const base of [`http://127.0.0.1:${port}?`, `http://127.0.0.1:${port}/v1#`]) {
+    process.env.API_URL = base;
+    await (await fetchApi('/BlogPosts?x=1')).text();
+    assert.equal(seenUrl, base.includes('/v1') ? '/v1/BlogPosts?x=1' : '/BlogPosts?x=1');
+  }
+  process.env.API_URL = `http://127.0.0.1:${port}/v1`;
   const response = await forwardApi(new Request('http://site/api/BlogPosts?url=https://evil.test', {
     headers: { cookie: 'session=1', authorization: 'Bearer x', 'x-custom': 'kept' } }));
   assert.equal(await response.text(), 'ok');

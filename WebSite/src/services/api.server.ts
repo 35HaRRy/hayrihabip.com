@@ -33,7 +33,7 @@ export async function fetchApi(path: string, init: RequestInit = {}, timeoutMs =
     throw new Response('Geçersiz API yolu.', { status: 502 });
   }
   // Join as strings so the path can never be parsed as an absolute URL, then pin the result to the API root.
-  const target = new URL(base.href + path.slice(1));
+  const target = new URL(base.origin + base.pathname + path.slice(1));
   if (target.origin !== base.origin || !target.pathname.startsWith(base.pathname)) {
     throw new Response('Geçersiz API yolu.', { status: 502 });
   }
