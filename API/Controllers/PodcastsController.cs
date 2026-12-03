@@ -38,6 +38,11 @@ namespace API.Controllers
             // logger.Debug("RedirectUrl: {0}", redirectUrl);
 
             // return Redirect(redirectUrl);
+            if (!YoutubeVideoId.IsValid(videoId))
+            {
+                return BadRequest("Invalid YouTube video id.");
+            }
+
             var result = await YoutubeBLL.GetAudioAsyncByDL(videoId);
 
             if (result.HasRedirectUrl)
