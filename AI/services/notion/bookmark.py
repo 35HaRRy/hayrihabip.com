@@ -55,23 +55,49 @@ def read_bookmarks_by_ids(ids: str) -> list[BookmarkRecord]:
     return records
 
 
-def group_bookmark_records(records: list[BookmarkRecord]) -> list[list[BookmarkRecord]]:
+def read_podcasted_bookmark_records(limit: int = 15) -> list[BookmarkRecord]:
+    notion_token = auth.get_notion_credentials()
+    response = query_podcasted_bookmarks_page(
+        notion_token=notion_token,
+        page_size=limit,
+    )
+    records: list[BookmarkRecord] = []
+
+    for page in response.get("results", []):
+        record = extract_bookmark_record(page)
+        if record:
+            records.append(record)
+
+    return records[:limit]
+
+
+def chunk_bookmark_records(records: list[BookmarkRecord]) -> list[list[BookmarkRecord]]:
     groups = [
         records[index:index + 5]
         for index in range(0, min(len(records), 15), 5)
     ]
 
-    valid_groups = [group for group in groups if len(group) >= 5]
+    return [group for group in groups if len(group) >= 5]
+
+
+def group_bookmark_records(records: list[BookmarkRecord]) -> list[list[BookmarkRecord]]:
+    valid_groups = chunk_bookmark_records(records)
     potcasted_groups: list[list[BookmarkRecord]] = []
     for group in valid_groups:
+        marked_records: list[BookmarkRecord] = []
         try:
             for record in group:
                 append_podcasted_status(record)
+                marked_records.append(record)
             potcasted_groups.append(group)
         except Exception:
+            for record in marked_records:
+                try:
+                    restore_status(record)
+                except Exception:
+                    continue
             continue
 
-    del groups
     del valid_groups
 
     return potcasted_groups
@@ -115,6 +141,54 @@ def query_bookmarks_page(
 
     if start_cursor:
         payload["start_cursor"] = start_cursor
+
+    req = request.Request(
+        url=f"https://api.notion.com/v1/data_sources/{data_source_id}/query",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {notion_token}",
+            "Content-Type": "application/json",
+            "Notion-Version": constants.NOTION_API_VERSION,
+        },
+    )
+
+    try:
+        with request.urlopen(req, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except error.HTTPError as exc:
+        details = exc.read().decode("utf-8", errors="replace")
+        raise HTTPException(
+            status_code=exc.code,
+            detail=f"Notion API request failed: {details}",
+        ) from exc
+    except error.URLError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Unable to reach Notion API: {exc.reason}",
+        ) from exc
+
+
+def query_podcasted_bookmarks_page(
+    notion_token: str,
+    page_size: int = 15,
+) -> dict[str, Any]:
+    data_source_id = constants.DEFAULT_BOOKMARKS_DATA_SOURCE_ID
+    payload: dict[str, Any] = {
+        "page_size": page_size,
+        "filter": {
+            "property": "Status",
+            "select": {
+                "equals": "Podcasted",
+            },
+        },
+        "sorts": [
+            {
+                "timestamp": "last_edited_time",
+                "direction": "descending",
+            },
+        ],
+    }
 
     req = request.Request(
         url=f"https://api.notion.com/v1/data_sources/{data_source_id}/query",
@@ -281,8 +355,15 @@ def extract_bookmark_record(page: dict[str, Any]) -> BookmarkRecord | None:
 
 
 def append_podcasted_status(record: BookmarkRecord) -> None:
+    update_status(record, build_status_update_payload(record))
+
+
+def restore_status(record: BookmarkRecord) -> None:
+    update_status(record, build_status_restore_payload(record))
+
+
+def update_status(record: BookmarkRecord, status_payload: dict[str, Any] | None) -> None:
     notion_token = auth.get_notion_credentials()
-    status_payload = build_status_update_payload(record)
 
     if status_payload is None:
         raise HTTPException(
@@ -344,6 +425,20 @@ def build_status_update_payload(record: BookmarkRecord) -> dict[str, Any] | None
     if record.status_type == "select":
         return {
             "select": {"name": "Podcasted"},
+        }
+
+    return None
+
+
+def build_status_restore_payload(record: BookmarkRecord) -> dict[str, Any] | None:
+    if record.status_type == "multi_select":
+        return {
+            "multi_select": [{"name": name} for name in record.status_values],
+        }
+
+    if record.status_type == "select":
+        return {
+            "select": {"name": record.status_values[0]} if record.status_values else None,
         }
 
     return None

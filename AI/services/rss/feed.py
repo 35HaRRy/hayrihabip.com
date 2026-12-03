@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from email.utils import format_datetime
 from xml.etree import ElementTree as ET
-import uuid
 
 from services.notion.bookmark import BookmarkRecord
 from services.rss import constants
@@ -40,7 +39,7 @@ def get_feed(podcasted_groups: list[list[BookmarkRecord]], channel_link: str) ->
         ]
         feed_items.append(
             {
-                "guid": str(uuid.uuid4()),
+                "guid": f"bookmarks:{ids}",
                 "title": title,
                 "link": item_link,
                 "description": "\n".join(description_lines),
